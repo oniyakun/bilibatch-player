@@ -11,12 +11,27 @@ const App: React.FC = () => {
   const [metadata, setMetadata] = useState<VideoMetadata | null>(null);
   const [currentEpisodeIndex, setCurrentEpisodeIndex] = useState<number>(0);
   const [episodes, setEpisodes] = useState<Episode[]>([]);
+  
+  // Persist AutoNext setting (Default: true)
+  const [autoNext, setAutoNext] = useState<boolean>(() => {
+    const saved = localStorage.getItem('autoNext');
+    return saved !== null ? JSON.parse(saved) : true;
+  });
+
+  // Save setting on change
+  const toggleAutoNext = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const newValue = !autoNext;
+    setAutoNext(newValue);
+    localStorage.setItem('autoNext', JSON.stringify(newValue));
+  };
+
   const [toast, setToast] = useState<{ show: boolean, message: string }>({ show: false, message: '' });
 
   // Toast Helper
   const showToast = (message: string) => {
     setToast({ show: true, message });
-    setTimeout(() => setToast({ show: false, message: '' }), 2000);
+    setTimeout(() => setToast({ show: false, message: '' }), 1500);
   };
 
   // Generate episodes list
@@ -96,7 +111,13 @@ const App: React.FC = () => {
   const copyLink = () => {
     if (currentEpisode) {
       navigator.clipboard.writeText(currentEpisode.proxyUrl);
-      showToast('Link Copied to Clipboard!');
+      showToast('链接已复制！');
+      
+      if (autoNext && currentEpisodeIndex < episodes.length - 1) {
+          setTimeout(() => {
+              setCurrentEpisodeIndex(prev => prev + 1);
+          }, 500); // Small delay for better UX
+      }
     }
   };
 
@@ -119,7 +140,7 @@ const App: React.FC = () => {
       <div className="w-full max-w-2xl mb-8 flex gap-2">
         <input
           type="text"
-          placeholder="Paste BV ID or URL..."
+          placeholder="请输入 BV 号或链接..."
           className="flex-1 bg-gray-800 border border-gray-700 rounded-xl px-6 py-4 text-xl focus:outline-none focus:border-pink-500 transition-colors"
           value={inputUrl}
           onChange={(e) => setInputUrl(e.target.value)}
@@ -128,14 +149,14 @@ const App: React.FC = () => {
         <button
           onClick={handleFetch}
           disabled={state === PlayerState.LOADING_METADATA}
-          className="bg-pink-600 hover:bg-pink-500 text-white px-8 py-4 rounded-xl font-bold text-xl transition-all disabled:opacity-50"
+          className="bg-pink-600 hover:bg-pink-500 text-white px-8 py-4 rounded-xl font-bold text-xl transition-all disabled:opacity-50 whitespace-nowrap"
         >
-          {state === PlayerState.LOADING_METADATA ? "Loading..." : "GO"}
+          {state === PlayerState.LOADING_METADATA ? "加载中" : "解析"}
         </button>
       </div>
 
       {state === PlayerState.ERROR && (
-        <div className="text-red-400 text-lg mb-8">Error loading video. Please check URL.</div>
+        <div className="text-red-400 text-lg mb-8">加载失败，请检查链接是否正确。</div>
       )}
 
       {/* 2. Remote Control Interface */}
@@ -148,7 +169,7 @@ const App: React.FC = () => {
               {metadata.baseTitle}
             </h1>
             <div className="text-gray-500 text-sm mb-4">
-              Episode <span className="text-white font-bold mx-1">{currentEpisode.index}</span> / {metadata.totalEpisodes}
+              第 <span className="text-white font-bold mx-1 text-lg">{currentEpisode.index}</span> 集 / 共 {metadata.totalEpisodes} 集
             </div>
             <div className="text-2xl md:text-3xl font-bold text-pink-400 mt-1 leading-tight line-clamp-3 max-w-xl mx-auto drop-shadow-md">
               {currentEpisode.title}
@@ -158,12 +179,30 @@ const App: React.FC = () => {
           {/* Big Copy Button */}
           <button
             onClick={copyLink}
-            className="w-full py-8 bg-blue-600 hover:bg-blue-500 active:bg-blue-700 rounded-2xl shadow-lg transition-all transform active:scale-95 group"
+            className={`w-full py-8 rounded-3xl shadow-2xl transition-all transform active:scale-95 group relative overflow-hidden ${
+                autoNext 
+                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 shadow-blue-900/50' 
+                : 'bg-gray-700 hover:bg-gray-600'
+            }`}
           >
-            <div className="text-blue-200 text-sm uppercase tracking-widest mb-1 font-semibold">Current Link</div>
-            <div className="text-3xl md:text-4xl font-black text-white flex items-center justify-center gap-3">
-              <svg className="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
-              COPY LINK
+            {/* Auto Next Toggle Badge (Clickable) */}
+            <div 
+                onClick={toggleAutoNext}
+                className="absolute top-4 right-4 z-10 flex items-center gap-2 bg-black/20 hover:bg-black/40 px-3 py-1.5 rounded-full cursor-pointer transition-colors backdrop-blur-sm"
+            >
+                <div className={`w-3 h-3 rounded-full transition-colors ${autoNext ? 'bg-green-400 shadow-[0_0_8px_rgba(74,222,128,0.8)]' : 'bg-gray-500'}`}></div>
+                <span className={`text-xs font-bold ${autoNext ? 'text-white' : 'text-gray-400'}`}>
+                    自动切集: {autoNext ? '开' : '关'}
+                </span>
+            </div>
+
+            <div className={`text-sm mb-3 font-medium transition-colors ${autoNext ? 'text-blue-200' : 'text-gray-400'}`}>
+                {autoNext ? "模式：复制并跳下一集" : "模式：仅复制链接"}
+            </div>
+            
+            <div className="text-4xl md:text-5xl font-black text-white flex items-center justify-center gap-4">
+              <svg className={`w-10 h-10 transition-transform ${autoNext ? 'group-hover:translate-x-1' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
+              复制链接
             </div>
           </button>
 
@@ -175,21 +214,21 @@ const App: React.FC = () => {
               className="flex-1 py-6 bg-gray-700 hover:bg-gray-600 disabled:opacity-30 disabled:cursor-not-allowed rounded-xl text-xl font-bold transition-all flex items-center justify-center gap-2"
             >
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
-              PREV
+              上一集
             </button>
             <button
               onClick={handleNext}
               disabled={currentEpisodeIndex >= episodes.length - 1}
               className="flex-1 py-6 bg-gray-700 hover:bg-gray-600 disabled:opacity-30 disabled:cursor-not-allowed rounded-xl text-xl font-bold transition-all flex items-center justify-center gap-2"
             >
-              NEXT
+              下一集
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
             </button>
           </div>
 
           {/* Current URL Preview (Small) */}
           <div className="w-full bg-black/30 rounded-lg p-3">
-            <div className="text-gray-500 text-xs uppercase mb-1 text-left">Preview</div>
+            <div className="text-gray-500 text-xs uppercase mb-1 text-left">链接预览</div>
             <div className="text-gray-400 text-xs font-mono break-all text-left line-clamp-2">
               {currentEpisode.proxyUrl}
             </div>
